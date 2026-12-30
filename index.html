@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
+  <title>Re-Evolver</title>
+  <meta name="description" content="Re-Evolver: from the first cell to the first fire. Six ages of life, three ways through each. Toon-shaded three.js, no dependencies." />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 32 32%27%3E%3Crect width=%2732%27 height=%2732%27 rx=%276%27 fill=%27%2312262a%27/%3E%3Ccircle cx=%2716%27 cy=%2716%27 r=%279%27 fill=%27%239fe8c8%27 stroke=%27%23f4e8c0%27 stroke-width=%272%27/%3E%3Ccircle cx=%2718%27 cy=%2715%27 r=%273.4%27 fill=%27%235d3f96%27/%3E%3C/svg%3E" />
+  <meta name="theme-color" content="#0f1c1e" />
+  <link rel="stylesheet" href="./styles.css" />
+  <script type="importmap">
+  { "imports": { "three": "./vendor/three/three.module.min.js", "three/addons/": "./vendor/three/addons/" } }
+  </script>
+</head>
+<body>
+  <div id="app">
+    <canvas id="scene" tabindex="0" aria-label="The world you live in"></canvas>
+    <div id="hurtFx" class="hurt-fx"></div>
+    <div id="hideFx" class="hide-fx"></div>
+
+    <div id="hud" hidden>
+      <section class="where">
+        <div class="stage-line"><span id="stageNum">AGE 1</span><span id="stageName">The Primordial Pool</span></div>
+        <div id="stageEra" class="era"></div>
+        <div id="formName" class="form-name"></div>
+      </section>
+      <canvas id="minimap" class="minimap" width="180" height="180" title="Map"></canvas>
+      <section id="ways" class="ways" aria-label="Three ways on"></section>
+
+      <div id="banner" class="banner" hidden></div>
+      <div id="markers" class="markers"></div>
+      <div id="prompt" class="prompt" hidden><kbd>E</kbd><span id="promptText"></span><i id="holdBar" class="hold"><b></b></i></div>
+
+      <section class="vitals">
+        <div class="meter"><label>VITALITY</label><div class="bar hp-bar"><b id="hpBar"></b></div></div>
+        <div class="meter"><label>GROWTH</label><div class="bar growth-bar"><b id="growthBar"></b></div></div>
+        <div class="meter"><label>STAMINA</label><div class="bar stam-bar"><b id="stamBar"></b></div></div>
+        <div id="breathRow" class="meter" hidden><label>BREATH</label><div class="bar breath-bar"><b id="breathBar"></b></div></div>
+        <div id="itemRow" class="meter" hidden><label>HOLDING</label><div id="itemName" class="item-name"></div></div>
+      </section>
+
+      <section class="state">
+        <div id="posture" class="posture">—</div>
+        <div id="senseChip" class="chip"><kbd>Q</kbd> SENSE</div>
+      </section>
+
+      <div class="top-actions">
+        <button id="lineageBtn" class="pill" type="button">LINEAGE <kbd>Tab</kbd></button>
+        <button id="lookBtn" class="pill" type="button">LOOK: TOON <kbd>V</kbd></button>
+        <button id="muteBtn" class="pill" type="button">SOUND <kbd>N</kbd></button>
+      </div>
+
+      <div id="dialog" class="dialog" hidden><div id="dialogWho" class="who"></div><div id="dialogText"></div></div>
+      <div id="choice" class="dialog choice" hidden><div id="choiceWho" class="who"></div><div id="choiceText"></div><div id="choiceOpts" class="opts"></div></div>
+      <div id="toasts" class="toasts"></div>
+    </div>
+
+    <div id="title" class="overlay title">
+      <div class="title-card">
+        <div class="kicker">SIX AGES OF LIFE · THREE WAYS THROUGH EACH</div>
+        <h1>Re<span>·</span>Evolver</h1>
+        <p class="lede">You begin as a speck of chemistry in a warm pool. If you make it to the end, you are someone who can make fire. You can get through every age by <b class="s-tooth">Tooth</b>, <b class="s-shadow">Shadow</b> or <b class="s-spark">Spark</b>, and your line remembers which you chose.</p>
+        <div id="stagePick" class="stage-pick" aria-label="Choose an age"></div>
+        <div class="title-buttons">
+          <button id="continueBtn" class="big" type="button" hidden>Continue</button>
+          <button id="startBtn" class="big" type="button">Begin</button>
+          <button id="titleLineageBtn" type="button">The Lineage</button>
+          <button id="titleLookBtn" type="button" title="Switch between the toon look and the Natural look (V)">Look: Toon</button>
+        </div>
+        <div id="titleRank" class="rank-line"></div>
+        <table class="keys">
+          <tr><td><kbd>W A S D</kbd></td><td>Move</td><td><kbd>Mouse</kbd></td><td>Look around (wheel: zoom)</td></tr>
+          <tr><td><kbd>Click</kbd> / <kbd>Space</kbd></td><td>Bite, strike</td><td><kbd>E</kbd></td><td>Use, take, listen (hold to dig)</td></tr>
+          <tr><td><kbd>Shift</kbd></td><td>Dash (loud)</td><td><kbd>C</kbd> / <kbd>Ctrl</kbd></td><td>Creep; in cover, hide</td></tr>
+          <tr><td><kbd>Q</kbd></td><td>Sense what’s hidden</td><td><kbd>Tab</kbd></td><td>The Lineage</td></tr>
+          <tr><td><kbd>R</kbd> / <kbd>F</kbd></td><td>Swim up / down (in the sea)</td><td></td><td></td></tr>
+          <tr><td><kbd>V</kbd></td><td>Toon or Natural look</td><td><kbd>N</kbd></td><td>Sound on or off</td></tr>
+          <tr><td colspan="4" class="tip">Eat to grow. Things that hunt you notice movement and noise. Crouch in kelp, ferns or grass and they can’t see you.</td></tr>
+        </table>
+      </div>
+    </div>
+
+    <div id="pause" class="overlay" hidden>
+      <div class="card">
+        <h2>Paused</h2>
+        <p id="pauseNote" class="muted"></p>
+        <button id="resumeBtn" class="big" type="button">Resume</button>
+        <button id="pauseLineageBtn" type="button">The Lineage</button>
+        <button id="restartBtn" type="button">Begin this age again</button>
+        <button id="quitBtn" type="button">Back to the title</button>
+      </div>
+    </div>
+
+    <div id="lineage" class="overlay" hidden>
+      <div class="card wide lineage-card">
+        <h2>The Lineage</h2>
+        <div id="lineageRank" class="rank-line"></div>
+        <div id="lineageTree" class="tree"></div>
+        <div id="lineageNote" class="muted small"></div>
+        <div class="row">
+          <button id="lineageClose" type="button">Close <kbd>Tab</kbd></button>
+          <button id="lineageWipe" class="danger" type="button">Forget everything</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="evolved" class="overlay" hidden>
+      <div class="card wide evolved-card">
+        <div id="eKicker" class="kicker">EVOLVED</div>
+        <div id="eMorph" class="morph"></div>
+        <h2 id="eTitle"></h2>
+        <p id="eBlurb" class="blurb"></p>
+        <div id="eStats" class="stats"></div>
+        <p id="eNext" class="muted"></p>
+        <div class="row">
+          <button id="nextBtn" class="big" type="button">Go on</button>
+          <button id="againBtn" type="button">Live this age another way</button>
+          <button id="eLineageBtn" type="button">The Lineage</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="ending" class="overlay" hidden>
+      <div class="card wide ending-card">
+        <div class="kicker">THE LINE SO FAR</div>
+        <h2 id="endTitle"></h2>
+        <p id="endLine" class="blurb"></p>
+        <div id="endTree" class="tree"></div>
+        <p class="muted">From one warm pool to a hand on a cave wall: 3.8 billion years, and every one of your ancestors lived long enough to pass it on.</p>
+        <div class="row">
+          <button id="endAgainBtn" class="big" type="button">Begin a new line</button>
+          <button id="endTitleBtn" type="button">Back to the title</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="fade" class="fade"></div>
+    <div id="loading" class="loading">Stirring the warm pool…</div>
+  </div>
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>
