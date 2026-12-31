@@ -120,7 +120,9 @@ kbd { font: 600 0.72em var(--mono); padding: 1px 5px; border: 1px solid var(--li
 .keys { border-collapse: collapse; font-size: 0.84rem; color: var(--cream); }
 .keys td { padding: 3px 8px; text-align: left; }
 .keys .tip { color: var(--muted); text-align: center; padding-top: 8px; }
-@media (max-width: 820px) { .stage-pick { grid-template-columns: repeat(3, 1fr); } }
+/* what comes after people: a row of its own under the first six */
+.stage-card:nth-child(n+7) { grid-column: span 2; border-style: dashed; }
+@media (max-width: 820px) { .stage-pick { grid-template-columns: repeat(3, 1fr); } .stage-card:nth-child(n+7) { grid-column: auto; } }
 
 .tree { display: grid; gap: 6px; }
 .tree-row { display: grid; grid-template-columns: 170px repeat(3, 1fr); gap: 6px; align-items: stretch; }

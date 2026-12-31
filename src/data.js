@@ -1,18 +1,24 @@
 // What you are at each stage, and everything else that lives there.
 
 // speed in units/s; r is the body radius at the start of the stage (you grow
-// by up to `grow` as you feed); cam is how far back the camera sits.
+// by up to `grow` as you feed); cam is how far back the camera sits, and how
+// high on you it looks (`eye`). `glide` forms make no footsteps; `drift` forms
+// have weight, as in water, wherever they are.
 export const FORMS = {
   cell: { name: 'Protocell', hp: 100, speed: 4.4, r: 0.55, grow: 0.5, reach: 0.9, bite: 1, verb: 'Engulf', cam: { dist: 6.2, height: 3.2 }, swim: 1.2 },
   finling: { name: 'Finling', hp: 100, speed: 6.2, r: 0.55, grow: 0.35, reach: 1.0, bite: 1, verb: 'Bite', cam: { dist: 5.6, height: 2.6 }, swim: 1.6 },
   fishapod: { name: 'Fishapod', hp: 100, speed: 5.4, landSpeed: 3.4, r: 0.6, grow: 0.3, reach: 1.1, bite: 1, verb: 'Bite', cam: { dist: 6, height: 3 }, swim: 0 },
   shrew: { name: 'Night-shrew', hp: 100, speed: 5.4, r: 0.4, grow: 0.3, reach: 0.9, bite: 1, verb: 'Bite', cam: { dist: 4.6, height: 2.2 }, swim: 0 },
-  ape: { name: 'Forest ape', hp: 100, speed: 5.2, r: 0.6, grow: 0.25, reach: 1.3, bite: 1, verb: 'Strike', cam: { dist: 6.4, height: 3.2 }, swim: 0 },
-  human: { name: 'Early human', hp: 100, speed: 5.2, r: 0.5, grow: 0.15, reach: 1.3, bite: 1, verb: 'Strike', cam: { dist: 6.4, height: 3.0 }, swim: 0 },
+  ape: { name: 'Forest ape', hp: 100, speed: 5.2, r: 0.6, grow: 0.25, reach: 1.3, bite: 1, verb: 'Strike', cam: { dist: 6.4, height: 3.2, eye: 1.0 }, swim: 0 },
+  human: { name: 'Early human', hp: 100, speed: 5.2, r: 0.5, grow: 0.15, reach: 1.3, bite: 1, verb: 'Strike', cam: { dist: 6.4, height: 3.0, eye: 1.0 }, swim: 0 },
+  // after people
+  cyborg: { name: 'Cyborg', hp: 100, speed: 5.6, r: 0.5, grow: 0.15, reach: 1.4, bite: 1, verb: 'Strike', cam: { dist: 6.4, height: 3.0, eye: 1.0 }, swim: 0 },
+  mind: { name: 'Uploaded mind', hp: 100, speed: 6.0, r: 0.5, grow: 0.25, reach: 1.3, bite: 1, verb: 'Overwrite', cam: { dist: 6.6, height: 3.2, eye: 0.8 }, swim: 0, glide: true },
+  swarmling: { name: 'Swarmling', hp: 100, speed: 6.2, r: 0.55, grow: 0.45, reach: 1.3, bite: 1, verb: 'Absorb', cam: { dist: 7.2, height: 3.4, eye: 0.6 }, swim: 0, glide: true, drift: true },
 };
 
 // The order you become them in.
-export const FORM_ORDER = ['cell', 'finling', 'fishapod', 'shrew', 'ape', 'human'];
+export const FORM_ORDER = ['cell', 'finling', 'fishapod', 'shrew', 'ape', 'human', 'cyborg', 'mind', 'swarmling'];
 
 // behaviour:
 //   hunter  patrols or wanders, notices you by sight, sound (and smell), chases and attacks
@@ -55,6 +61,21 @@ export const CRITTERS = {
   hyena: { name: 'Hyena', behaviour: 'hunter', r: 0.75, speed: 2.8, run: 5.8, hp: 2, dmg: 14, reach: 0.9, sight: 9, fov: 2.6, hear: 6, windup: 0.35, cooldown: 1.0, food: 0.1, leash: 16 },
   hare: { name: 'Hare', behaviour: 'prey', r: 0.35, speed: 2.4, run: 6.0, hp: 1, food: 0.15 },
   elder: { name: 'Ama, the eldest', behaviour: 'npc', r: 0.5 },
+  // the city
+  drone: { name: 'Patrol drone', behaviour: 'hunter', r: 0.6, speed: 2.8, run: 5.8, hp: 3, dmg: 18, reach: 0.9, sight: 10, fov: 2.2, hear: 6, windup: 0.4, cooldown: 1.1, food: 0.15 },
+  warden: { name: 'The Warden', behaviour: 'rival', r: 1.3, speed: 2.4, run: 4.4, hp: 8, dmg: 28, reach: 1.2, sight: 9, fov: 3.2, hear: 6, windup: 0.6, cooldown: 1.4, territory: 9, leash: 13, boss: true },
+  crawler: { name: 'Scrap crawler', behaviour: 'prey', r: 0.35, speed: 1.8, run: 3.8, hp: 1, food: 0.14 },
+  doc: { name: 'Doc Solder', behaviour: 'npc', r: 0.5 },
+  // the lattice
+  sentinel: { name: 'Sentinel', behaviour: 'hunter', r: 0.8, speed: 2.8, run: 6.2, hp: 99, dmg: 34, reach: 0.9, sight: 9, fov: 2.2, hear: 6, windup: 0.4, cooldown: 1.2 },
+  daemon: { name: 'The Old Daemon', behaviour: 'rival', r: 1.4, speed: 2.6, run: 4.8, hp: 8, dmg: 28, reach: 1.1, sight: 9, fov: 3.4, hear: 6, windup: 0.55, cooldown: 1.3, territory: 9, leash: 13, boss: true },
+  glitch: { name: 'Glitch', behaviour: 'prey', r: 0.35, speed: 2.6, run: 4.6, hp: 1, food: 0.14 },
+  librarian: { name: 'The Librarian', behaviour: 'npc', r: 0.7 },
+  // the chorus
+  hush: { name: 'Hush', behaviour: 'hunter', r: 0.9, speed: 2.6, run: 6.6, hp: 99, dmg: 36, reach: 0.9, sight: 11, fov: 2.2, hear: 6, windup: 0.45, cooldown: 1.3 },
+  silence: { name: 'The Great Silence', behaviour: 'rival', r: 2.0, speed: 2.4, run: 4.6, hp: 9, dmg: 30, reach: 1.0, sight: 10, fov: 6.3, hear: 6, windup: 0.6, cooldown: 1.4, territory: 10, leash: 14, boss: true },
+  voice: { name: 'Lost voice', behaviour: 'prey', r: 0.35, speed: 2.2, run: 4.2, hp: 1, food: 0.13 },
+  firstvoice: { name: 'The First Voice', behaviour: 'npc', r: 0.9 },
 };
 
 export const STYLES = {

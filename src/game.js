@@ -71,6 +71,8 @@ export class Game {
   emit(type, data = {}) { this.events.push({ type, t: this.t, ...data }); }
   say(who, text) { this.emit('say', { who, text }); }
   toast(text) { this.emit('toast', { text }); }
+  // who speaks when it is you talking to yourself
+  get voice() { return this.stage.words?.voice || 'INSTINCT'; }
   setFlag(k, v = true) { if (this.flags[k] !== v) { this.flags[k] = v; this.navV++; this.emit('flag', { flag: k }); } }
   carrying(item) { return this.player.carrying?.item === item; }
 
@@ -259,7 +261,8 @@ export class Game {
     const sp = base * (p.crouch ? 0.48 : p.sprint ? 1.65 : 1);
     const tx = mx * sp, tz = mz * sp;
     // water has drift and weight; land answers at once
-    const k = 1 - Math.exp(-(f.swim && inWater ? 5 : 14) * dt);
+    const floats = f.drift || (f.swim && inWater);
+    const k = 1 - Math.exp(-(floats ? 5 : 14) * dt);
     p.vx += (tx - p.vx) * k;
     p.vz += (tz - p.vz) * k;
     // currents carry you
@@ -284,14 +287,14 @@ export class Game {
     p.noise = !p.moving ? 0 : p.crouch ? 0.25 : p.sprint ? 1.7 : 1;
     // footsteps / strokes for the sound
     p.stepT = (p.stepT || 0) + p.speed * dt;
-    if (p.stepT > (f.swim && inWater ? 2.2 : 1.1)) { p.stepT = 0; this.emit('step', { crouch: p.crouch, sprint: p.sprint, water: inWater }); }
+    if (p.stepT > (floats ? 2.2 : 1.1)) { p.stepT = 0; this.emit('step', { crouch: p.crouch, sprint: p.sprint, water: inWater }); }
   }
 
   applyZones(dt) {
     const p = this.player;
     p.hidden = false;
     for (const zn of this.zonesAt(p.x, p.z, p.layer)) {
-      if (zn.say && !this.saidZones.has(zn.id)) { this.saidZones.add(zn.id); this.say(zn.who || 'INSTINCT', zn.say); }
+      if (zn.say && !this.saidZones.has(zn.id)) { this.saidZones.add(zn.id); this.say(zn.who || this.voice, zn.say); }
       if (zn.kind === 'cover' && p.crouch) p.hidden = true;
       if (zn.kind === 'hazard' && !(zn.unless && zn.unless(this))) {
         p.hp -= zn.dps * dt;
@@ -416,7 +419,7 @@ export class Game {
     this.senseCd = 9;
     const p = this.player;
     for (const th of this.things) {
-      if (th.secret && !th.found && dist(p.x, p.z, th.x, th.z) < (th.senseR || 14)) { th.found = true; this.emit('found', { id: th.id }); if (th.foundSay) this.say('INSTINCT', th.foundSay); }
+      if (th.secret && !th.found && dist(p.x, p.z, th.x, th.z) < (th.senseR || 14)) { th.found = true; this.emit('found', { id: th.id }); if (th.foundSay) this.say(this.voice, th.foundSay); }
     }
     this.emit('sense');
     this.stage.onSense?.(this);

@@ -30,7 +30,7 @@ export function temperament(path) {
     }[pair]);
   } else {
     ({ title, line } = {
-      tooth: { title: 'The Hunter', line: 'Every stage of your line was won with teeth, then fists, then a spear. The world learned to step aside for you.' },
+      tooth: { title: 'The Hunter', line: 'Every stage of your line was won with teeth, then fists, then a spear, then steel. The world learned to step aside for you.' },
       shadow: { title: 'The Survivor', line: 'Your line lived by not being there when the teeth closed. Everything that hunted you is gone, and you are still here.' },
       spark: { title: 'The Thinker', line: 'Your line looked at the world and asked what it wanted. Guests, bubbles, tides and tools: you changed what you could not outrun.' },
     }[top]);
