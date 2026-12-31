@@ -1,7 +1,7 @@
 // Every creature, built from primitives in code and animated by hand: no
 // model files. Each builder returns a THREE.Group sized to about one unit of
 // radius, with userData.anim(state) to pose it each frame:
-//   state = { t, dt, speed, attack (0..1 wind-up), hurt, crouch, dead, sleep, swim, carry }
+//   state = { t, dt, speed, attack (0..1 wind-up), hurt, crouch, dead, sleep, swim, carry, growth }
 
 import * as THREE from 'three';
 import { noGlow } from './builder.js';
@@ -697,6 +697,7 @@ const BUILDERS = {
     arms[1].add(hand);
     body.scale.setScalar(size);
     body.userData.hand = hand;
+    body.userData.parts = { hip, torso, head, arms, legs };
     return (s) => {
       const ph = gait([legs[0], legs[1], arms[1], arms[0]], s, Math.min(0.9, 0.35 + s.speed * 0.06), 1.4);
       hip.position.y = 0.95 + Math.abs(Math.sin(ph)) * 0.04 * Math.min(1, s.speed) - (s.crouch ? 0.35 : 0);
@@ -706,6 +707,224 @@ const BUILDERS = {
         arms[1].rotation.z = 0.12;
       } else arms[1].rotation.z = 0;
       if (s.attack > 0 || s.bite > 0) arms[1].rotation.x = s.bite > 0 ? -1.5 : -2.4 * s.attack;
+    };
+  },
+
+  // ---- after people
+  // a human with parts bolted on: a steel arm to begin with, and more machine
+  // the more you have grown (`full` for someone who finished long ago)
+  cyborg(body, { chrome = 0xb8c4d0, dark = 0x3a4250, glow = 0x4ae8ff, coat = 0x56607e, collar = 0xc04a5a, full = false, ...person }) {
+    this.surface = 'skin';
+    const walk = BUILDERS.human.call(this, body, { wrap: coat, ...person });
+    this.surface = 'metal';
+    const { hip, head, arms, legs } = body.userData.parts;
+    const light = { emissive: glow, ei: 1.3, glow: true };
+    const stages = []; // [growth it takes, the parts]
+    const fit = (at, parent, ...meshes) => { const g = new THREE.Group(); g.add(...meshes); parent.add(g); stages.push([at, g]); };
+    const put = (m, x, y, z) => { m.position.set(x, y, z); return m; };
+    // a jacket and trousers, against the rain
+    const cloth = { surf: 'mottle' };
+    fit(0, hip,
+      put(this.mesh('cyl', [0.95, 1.08, 10], coat, cloth, 0.29, 0.62, 0.215), 0, 0.37, 0),
+      put(this.mesh('cyl', [1.1, 0.9, 10], collar, cloth, 0.2, 0.1, 0.19), 0, 0.7, 0));
+    for (const leg of legs) fit(0, leg, put(this.mesh('cyl', [1.15, 1, 8], coat, cloth, 0.1, 0.74, 0.1), 0, -0.36, 0));
+    // the arm you have never missed, and the eye that came with it
+    fit(0, arms[1],
+      put(this.mesh('sphere', [10, 8], chrome, {}, 0.13), 0, 0, 0),
+      put(this.mesh('cyl', [1, 0.85, 8], chrome, {}, 0.09, 0.3, 0.09), 0, -0.2, 0),
+      put(this.mesh('sphere', [8, 6], dark, {}, 0.085), 0, -0.36, 0),
+      put(this.mesh('cyl', [0.9, 1.1, 8], chrome, {}, 0.09, 0.26, 0.09), 0, -0.52, 0),
+      put(this.mesh('cyl', [1, 1, 8], glow, light, 0.095, 0.03, 0.095), 0, -0.44, 0));
+    fit(0, head, put(this.mesh('sphere', [8, 6], glow, light, 0.045), 0.07, 0.02, -0.18), put(this.mesh('box', [], chrome, {}, 0.05, 0.14, 0.18), 0.18, 0.03, -0.06));
+    // a breastplate with something bright in it
+    fit(0.3, hip,
+      put(this.mesh('cyl', [1.05, 0.95, 10], chrome, {}, 0.3, 0.38, 0.22), 0, 0.5, 0),
+      put(this.mesh('sphere', [10, 8], glow, light, 0.085, 0.085, 0.05), 0, 0.54, -0.22));
+    // legs
+    for (const leg of legs) {
+      fit(0.6, leg,
+        put(this.mesh('cyl', [1, 0.9, 8], chrome, {}, 0.12, 0.36, 0.12), 0, -0.22, 0),
+        put(this.mesh('sphere', [8, 6], glow, light, 0.06), 0, -0.45, -0.09),
+        put(this.mesh('cyl', [0.8, 1.1, 8], dark, {}, 0.11, 0.38, 0.11), 0, -0.7, 0),
+        put(this.mesh('box', [], chrome, {}, 0.16, 0.08, 0.3), 0, -0.92, -0.06));
+    }
+    // everything else: the other arm, a crest, and fins to lose the heat
+    fit(1, arms[0], put(this.mesh('sphere', [10, 8], chrome, {}, 0.13), 0, 0, 0), put(this.mesh('cyl', [1, 0.9, 8], chrome, {}, 0.09, 0.6, 0.09), 0, -0.34, 0));
+    fit(1, head, put(this.mesh('sphere', [12, 8], chrome, {}, 0.22, 0.17, 0.22), 0, 0.09, 0.03), put(this.mesh('box', [], glow, light, 0.03, 0.05, 0.36), 0, 0.26, 0.02));
+    fit(1, hip, ...[-1, 1].flatMap((x) => [0, 1].map((i) => { const f = put(this.mesh('box', [], i ? glow : chrome, i ? light : {}, 0.05, 0.34 - i * 0.1, 0.2), x * (0.12 + i * 0.09), 0.58, 0.24); f.rotation.x = -0.5; return f; })));
+    return (s) => {
+      walk(s);
+      for (const [at, g] of stages) g.visible = full || (s.growth || 0) >= at;
+    };
+  },
+
+  // a drone: a disc on nothing, one eye, two rings
+  drone(body, { color = 0x5a6478, eye = 0xff5a4a }) {
+    const hull = new THREE.Group();
+    body.add(hull);
+    hull.add(this.mesh('sphere', [14, 8], color, {}, 0.6, 0.26, 0.6));
+    const cap = this.mesh('sphere', [12, 8], 0xd0d8e4, {}, 0.32, 0.22, 0.32);
+    cap.position.y = 0.16;
+    hull.add(cap);
+    const lens = this.mesh('sphere', [10, 8], eye, { emissive: eye, ei: 1.8, glow: true }, 0.16);
+    lens.position.set(0, 0, -0.55);
+    hull.add(lens);
+    const fans = [];
+    for (const x of [-1, 1]) {
+      const ring = this.mesh('torus', [0.16, 14], 0x2c3444, {}, 0.32);
+      ring.rotation.x = Math.PI / 2; ring.position.set(x * 0.85, 0.05, 0.1);
+      const blade = this.mesh('box', [], 0xc0ccd8, {}, 0.56, 0.03, 0.07);
+      blade.position.copy(ring.position);
+      hull.add(ring, blade);
+      fans.push(blade);
+    }
+    return (s) => {
+      hull.position.y = s.dead ? 0.2 : 1.7 + Math.sin(s.t * 2.2) * 0.12 - s.attack * 0.5;
+      hull.rotation.x = -Math.min(0.35, s.speed * 0.06) - s.attack * 0.3;
+      lens.scale.setScalar(0.16 * (1 + s.attack * 0.7));
+      fans.forEach((f) => { f.rotation.y = s.dead ? 0 : s.t * 30; });
+    };
+  },
+
+  // a walking machine the size of a van
+  robot(body, { color = 0xa8aec0, dark = 0x5a6076, trim = 0xf0b040, eye = 0xff4a3a }) {
+    const hip = new THREE.Group();
+    body.add(hip);
+    const chest = this.mesh('box', [], color, {}, 1.25, 0.85, 0.8);
+    chest.position.y = 0.55;
+    const plate = this.mesh('box', [], trim, {}, 0.95, 0.24, 0.1);
+    plate.position.set(0, 0.42, -0.42);
+    const pelvis = this.mesh('box', [], dark, {}, 0.7, 0.3, 0.55);
+    const head = this.mesh('box', [], dark, {}, 0.5, 0.34, 0.45);
+    head.position.set(0, 1.12, -0.1);
+    const visor = this.mesh('box', [], eye, { emissive: eye, ei: 1.8, glow: true }, 0.4, 0.09, 0.05);
+    visor.position.set(0, 1.14, -0.34);
+    hip.add(chest, plate, pelvis, head, visor);
+    const arms = [], legs = [];
+    for (const x of [-1, 1]) {
+      const a = this.limb(hip, x * 0.82, 0.85, 0, 0.95, 0.14, dark);
+      const shoulder = this.mesh('box', [], trim, {}, 0.4, 0.3, 0.5);
+      const fist = this.mesh('box', [], color, {}, 0.36, 0.42, 0.42);
+      fist.position.y = -1.0;
+      a.add(shoulder, fist);
+      arms.push(a);
+      const l = this.limb(body, x * 0.34, 0.95, 0, 0.9, 0.16, color);
+      const foot = this.mesh('box', [], dark, {}, 0.36, 0.14, 0.6);
+      foot.position.set(0, -0.88, -0.08);
+      l.add(foot);
+      legs.push(l);
+    }
+    return (s) => {
+      const ph = gait([legs[0], legs[1], arms[1], arms[0]], s, 0.5, 1.5);
+      hip.position.y = 1.0 + Math.abs(Math.sin(ph)) * 0.05 * Math.min(1, s.speed);
+      if (s.attack > 0) arms.forEach((a) => { a.rotation.x = -2.6 * s.attack; });
+    };
+  },
+
+  // somebody with no body: a figure of light that never quite touches the floor
+  mind(body, { color = 0x8af0ff, core = 0xf0ffff }) {
+    const fig = new THREE.Group();
+    body.add(fig);
+    const veil = { opacity: 0.62, emissive: color, ei: 0.55 };
+    const head = this.mesh('sphere', [14, 10], color, veil, 0.2, 0.24, 0.21);
+    head.position.y = 1.62;
+    const chest = this.mesh('sphere', [14, 10], color, veil, 0.3, 0.4, 0.2);
+    chest.position.y = 1.12;
+    const trail = this.mesh('cone', [12], color, veil, 0.26, 0.95, 0.2);
+    trail.rotation.x = Math.PI; trail.position.y = 0.5;
+    const heart = this.mesh('ico', [0], core, { emissive: core, ei: 1.6, glow: true }, 0.13);
+    heart.position.y = 1.16;
+    fig.add(head, chest, trail, heart);
+    const arms = [-1, 1].map((x) => {
+      const pivot = new THREE.Group();
+      pivot.position.set(x * 0.32, 1.36, 0);
+      const seg = this.mesh('cone', [8], color, veil, 0.08, 0.7, 0.08);
+      seg.rotation.x = Math.PI; seg.position.y = -0.34;
+      pivot.add(seg);
+      fig.add(pivot);
+      return pivot;
+    });
+    const hand = new THREE.Group();
+    hand.position.y = -0.68;
+    arms[1].add(hand);
+    body.userData.hand = hand;
+    const rings = [0, 1].map((i) => {
+      const r = this.mesh('torus', [0.03, 28], core, { emissive: color, ei: 1.2, glow: true }, 0.5 + i * 0.14);
+      r.position.y = 1.15;
+      fig.add(r);
+      return r;
+    });
+    return (s) => {
+      fig.position.y = 0.12 + Math.sin(s.t * 1.8) * 0.06 - (s.crouch ? 0.3 : 0);
+      fig.rotation.x = -Math.min(0.4, s.speed * 0.05);
+      trail.rotation.z = Math.sin(s.t * 2.3) * 0.12;
+      heart.rotation.y = s.t * 1.5;
+      rings.forEach((r, i) => { r.rotation.set(Math.PI / 2 + Math.sin(s.t * 0.9 + i * 2) * 0.5, s.t * (i ? -0.8 : 0.6), 0); r.visible = !i || (s.growth || 0) >= 0.5; });
+      arms.forEach((a, i) => { a.rotation.z = (i ? 1 : -1) * 0.25; a.rotation.x = Math.sin(s.t * 1.4 + i * 2) * 0.12; });
+      if (s.carry) arms[1].rotation.x = -1.1;
+      if (s.bite > 0) arms[1].rotation.x = -1.7;
+    };
+  },
+
+  // you, as a small crowd: a core, and more lights round it the more voices you carry
+  swarm(body, { color = 0xffd890, core = 0xfff6e0, tint = 0x8ad8ff }) {
+    const hub = new THREE.Group();
+    body.add(hub);
+    const heart = this.mesh('ico', [1], core, { emissive: color, ei: 1.3, glow: true }, 0.3);
+    const halo = this.mesh('sphere', [16, 12], color, { opacity: 0.2, emissive: color, ei: 0.5 }, 0.62);
+    hub.add(heart, halo);
+    const motes = [];
+    for (let i = 0; i < 24; i++) {
+      const c = i % 3 ? color : tint;
+      const m = this.mesh('ico', [0], c, { emissive: c, ei: 1.4, glow: true }, 0.07 + (i % 4) * 0.02);
+      hub.add(m);
+      motes.push(m);
+    }
+    return (s) => {
+      hub.position.y = 1.0 + Math.sin(s.t * 1.6) * 0.1 - (s.crouch ? 0.4 : 0);
+      heart.rotation.set(s.t * 0.7, s.t * 1.1, 0);
+      halo.scale.setScalar(0.62 * (1 + Math.sin(s.t * 2.4) * 0.06 + (s.bite > 0 ? 0.35 : 0)));
+      const n = 7 + Math.round((s.growth || 0) * (motes.length - 7)), pull = s.crouch ? 0.6 : 1;
+      motes.forEach((m, i) => {
+        m.visible = i < n;
+        const a = i * 2.4 + s.t * (0.7 + (i % 5) * 0.16) * (i % 2 ? 1 : -1), r = (0.6 + (i % 6) * 0.09) * pull;
+        // the ones behind string out into a tail as you move
+        m.position.set(Math.cos(a) * r, Math.sin(a * 1.3 + i) * 0.45 * pull, Math.sin(a) * r + Math.min(0.9, s.speed * 0.09) * (i % 4) * 0.45);
+      });
+    };
+  },
+
+  // things made of rules rather than flesh: a solid round a light, with rings and shards about it
+  construct(body, { color = 0x3a5a8a, core = 0x8af0ff, shape = 'ico', rings = 1, shards = 4, hover = 1.2, pace = 1, jitter = 0, veil = 1, hollow = false }) {
+    const hub = new THREE.Group();
+    body.add(hub);
+    const hull = this.mesh(shape, shape === 'ico' ? [0] : [], color, { opacity: veil }, shape === 'box' ? 0.85 : 0.62);
+    hub.add(hull);
+    const eye = this.mesh('sphere', [12, 8], core, { emissive: core, ei: hollow ? 0 : 1.7, glow: !hollow }, 0.2);
+    eye.position.z = -0.58;
+    hub.add(eye);
+    const hoops = Array.from({ length: rings }, (_, i) => {
+      const r = this.mesh('torus', [0.05, 26], core, { emissive: core, ei: hollow ? 0.2 : 1, glow: true }, 0.92 + i * 0.16);
+      hub.add(r);
+      return r;
+    });
+    const orbit = new THREE.Group();
+    hub.add(orbit);
+    const bits = Array.from({ length: shards }, (_, i) => {
+      const m = this.mesh('cone', [4], color, {}, 0.12, 0.42, 0.12);
+      m.userData.a = (i / shards) * TAU;
+      orbit.add(m);
+      return m;
+    });
+    return (s) => {
+      hub.position.y = s.dead ? 0.4 : hover + Math.sin(s.t * 1.5 * pace) * 0.1;
+      if (jitter) hub.position.set(Math.round(Math.sin(s.t * 13) * 2) * jitter, hub.position.y, Math.round(Math.cos(s.t * 17) * 2) * jitter);
+      hull.rotation.set(s.t * 0.4 * pace, s.t * 0.7 * pace, 0);
+      eye.scale.setScalar(0.2 * (1 + s.attack * 0.9));
+      hoops.forEach((h, i) => { h.rotation.set(Math.PI / 2 + Math.sin(s.t * 0.8 * pace + i * 1.7) * 0.7, s.t * (i % 2 ? -1 : 1) * pace, 0); });
+      orbit.rotation.y = s.t * 0.9 * pace;
+      // the shards fold out before it strikes
+      bits.forEach((m) => { const r = 0.95 + s.attack * 0.45, a = m.userData.a; m.position.set(Math.cos(a) * r, Math.sin(a * 2 + s.t) * 0.12, Math.sin(a) * r); m.rotation.set(0, -a, -Math.PI / 2 * s.attack); });
     };
   },
 };
@@ -751,6 +970,24 @@ export const LOOKS = {
   hyena: ['quad', { color: 0x9a8a60, color2: 0xc0b080, len: 1.4, h: 0.65, girth: 0.34, head: 0.3, snout: 0.25, tail: 0.5, legR: 0.08, ears: 0.6, earLen: 0.14, spots: 12, slope: 0.25 }],
   hare: ['quad', { color: 0xa08a6a, color2: 0xe0d0c0, len: 0.7, h: 0.3, girth: 0.25, head: 0.18, snout: 0.12, tail: 0.15, tailR: 0.1, legR: 0.05, ears: 1.4, earLen: 0.35 }],
   elder: ['human', { grey: true, wrap: 0x6a4a2a, skin: 0x8a5a3a }],
+  // the city
+  cyborg: ['cyborg', {}],
+  drone: ['drone', {}],
+  warden: ['robot', {}],
+  crawler: ['beetle', { color: 0xa8b0bc }],
+  doc: ['cyborg', { full: true, grey: true, skin: 0xb08058, coat: 0x8a4456, collar: 0xe0c080, glow: 0xffb04a }],
+  // the lattice
+  mind: ['mind', {}],
+  sentinel: ['construct', { color: 0xd8e4f4, core: 0xff5a6a, rings: 1, shards: 6 }],
+  daemon: ['construct', { color: 0x5a2a6a, core: 0xff6af0, shape: 'box', rings: 3, shards: 8, hover: 1.15, pace: 0.6 }],
+  glitch: ['construct', { color: 0x9aff8a, core: 0xe8ffe0, shape: 'box', rings: 0, shards: 0, hover: 1.4, pace: 4, jitter: 0.07 }],
+  librarian: ['construct', { color: 0xf0d890, core: 0xfff4c8, rings: 2, shards: 0, hover: 1.5, pace: 0.5 }],
+  // the chorus
+  swarmling: ['swarm', {}],
+  hush: ['construct', { color: 0x08060e, core: 0x2a2040, rings: 1, shards: 5, hover: 1.1, pace: 0.7, hollow: true }],
+  silence: ['construct', { color: 0x050308, core: 0x3a2458, rings: 4, shards: 12, hover: 1.1, pace: 0.4, hollow: true }],
+  voice: ['construct', { color: 0xffe8b0, core: 0xffffff, rings: 1, shards: 0, hover: 2.2, pace: 1.6 }],
+  firstvoice: ['swarm', { color: 0xffb0d8, core: 0xfff0f8, tint: 0xffe08a }],
   // above the water
   bird: ['bird', {}],
 };
@@ -763,4 +1000,7 @@ export const LOOK_SCALE = {
   shrew: 1.6, snapper: 1.15, stalker: 1.2, beetle: 1.5, scar: 1.4, whiskers: 1.6,
   ape: 1.5, cat: 1.05, bigbrow: 1.45, troop: 1.5,
   human: 1.75, lion: 1.05, hyena: 1.05, hare: 1.3, elder: 1.75,
+  cyborg: 1.75, drone: 1.15, warden: 1.25, crawler: 1.3, doc: 1.75,
+  mind: 1.75, sentinel: 1.2, daemon: 1.25, glitch: 1.2, librarian: 1.2,
+  swarmling: 1.3, hush: 1.2, silence: 1.25, voice: 1.0, firstvoice: 1.2,
 };

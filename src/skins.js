@@ -7,7 +7,7 @@
 import * as THREE from 'three';
 
 // Surface kinds the natural shader knows. Each material gets one.
-export const SURF = { water: 0, plain: 0, mottle: 1, sand: 2, silt: 3, mud: 4, litter: 5, grass: 6, scales: 7, fur: 8, skin: 9, chitin: 10, membrane: 11, bark: 12, rock: 13, leaf: 14, coral: 15 };
+export const SURF = { water: 0, plain: 0, mottle: 1, sand: 2, silt: 3, mud: 4, litter: 5, grass: 6, scales: 7, fur: 8, skin: 9, chitin: 10, membrane: 11, bark: 12, rock: 13, leaf: 14, coral: 15, metal: 16 };
 
 // How each surface reflects: roughness, and how strong the pattern and its bump are.
 export const SURF_LOOK = {
@@ -28,6 +28,7 @@ export const SURF_LOOK = {
   rock: { rough: 0.85, amt: 0.22, bump: 0.6, scale: 1.1 },
   leaf: { rough: 0.6, amt: 0.14, bump: 0.25, scale: 2.5 },
   coral: { rough: 0.8, amt: 0.25, bump: 0.7, scale: 5 },
+  metal: { rough: 0.35, amt: 0.12, bump: 0.4, scale: 0.9 },
 };
 
 // Which surface each creature model wears.
@@ -35,12 +36,14 @@ export const MODEL_SURF = {
   cell: 'membrane', bacterium: 'membrane', jelly: 'membrane',
   fish: 'scales', raker: 'chitin', trilobite: 'chitin', nautilus: 'chitin', arthropod: 'chitin', millipede: 'chitin', beetle: 'chitin',
   quad: 'fur', theropod: 'scales', ape: 'fur', human: 'skin', bird: 'fur',
+  cyborg: 'metal', drone: 'metal', robot: 'metal', construct: 'metal', mind: 'membrane', swarm: 'membrane',
 };
 
 // Which surface each kind of scenery wears (by the obstacle's kind or look).
 export const SCENE_SURF = {
   rock: 'rock', boulder: 'rock', stone: 'rock', reef: 'coral', coral: 'coral', vent: 'rock', wall: 'rock', outcrop: 'rock', cliff: 'rock', cave: 'rock', flint: 'rock',
   tree: 'bark', trunk: 'bark', log: 'bark', acacia: 'bark', burning: 'bark', fern: 'leaf', kelp: 'leaf', leaves: 'leaf', bush: 'leaf', grass: 'grass',
+  tower: 'metal', stall: 'metal', crate: 'metal', furnace: 'metal', mast: 'metal', bulkhead: 'metal', pillar: 'metal', mirrorwall: 'metal', monolith: 'rock', spire: 'metal',
 };
 
 // Per age: the natural palette (merged over the toon one), the ground's
@@ -87,6 +90,27 @@ export const SKINS = {
     ground: 'grass', patches: [[0x8a5a34, 0.07, 0.62], [0xc8b878, 0.05, 0.55], [0x6a6a38, 0.12, 0.68]],
     caustic: 0, sky2: 0x5a7ab8,
     grade: { sat: 1.02, contrast: 1.08, tint: [1.04, 1.0, 0.94], outline: 0.32, bloom: 0.8, exposure: 0.05, vignette: 0.34 },
+  },
+  city: {
+    name: 'wet neon undercity',
+    pal: { sky: 0x1a1a30, fog: 0x22203c, near: 12, far: 84, ground: 0x4c4a56, ground2: 0x3a3844, hemi: [0xbcb4e8, 0x3a3444, 2.8], sun: [0xb0c8ff, 2.4], ink: 0x05050a },
+    ground: 'mud', patches: [[0x26263a, 0.12, 0.58], [0x5e5862, 0.06, 0.6]],
+    caustic: 0, sky2: 0x08081a,
+    grade: { sat: 1.05, contrast: 1.08, tint: [1.0, 0.98, 1.04], outline: 0.32, bloom: 1.0, exposure: 0.42, vignette: 0.38 },
+  },
+  lattice: {
+    name: 'cold light of the lattice',
+    pal: { sky: 0x05162a, fog: 0x082038, near: 14, far: 86, ground: 0x2e5a7a, ground2: 0x264a68, hemi: [0xb8e8ff, 0x24485e, 3.2], sun: [0xd8f4ff, 2.6], ink: 0x02070e },
+    ground: 'metal', patches: [[0x3a7290, 0.08, 0.6]],
+    caustic: 0, sky2: 0x02060e,
+    grade: { sat: 1.0, contrast: 1.08, tint: [0.96, 1.0, 1.05], outline: 0.32, bloom: 0.9, exposure: 0.45, vignette: 0.36 },
+  },
+  chorus: {
+    name: 'starlight on old mirrors',
+    pal: { sky: 0x0a0718, fog: 0x1c1436, near: 22, far: 120, ground: 0x4a3c60, ground2: 0x3a2e54, hemi: [0xffe4cc, 0x3a2c58, 2.0], sun: [0xffdca8, 3.0], ink: 0x06040c },
+    ground: 'sand', patches: [[0x6a5a78, 0.06, 0.58], [0x2c2244, 0.12, 0.62]],
+    caustic: 0, sky2: 0x03020a,
+    grade: { sat: 1.05, contrast: 1.08, tint: [1.03, 0.99, 1.02], outline: 0.32, bloom: 1.0, exposure: 0.25, vignette: 0.36 },
   },
 };
 
@@ -165,7 +189,11 @@ const NOISE = /* glsl */ `
     }
     if (kind < 13.5) { float n = nFbm(p); vec3 c = nCells(p * 0.7); float cr = smoothstep(0.0, 0.06, c.y); return vec2(n * 0.7 + cr * 0.3, (n - 0.5) * 1.0 + (cr - 1.0) * 0.5); } // rock
     if (kind < 14.5) { float v = abs(sin(p.x * 6.0 + p.z * 2.0)); float n = nNoise(p * 3.0); return vec2(v * 0.3 + n * 0.5, (n - 0.5) * 0.8 - (1.0 - smoothstep(0.0, 0.15, v)) * 0.3); } // leaf: veins
-    vec3 c = nCells(p); float pit = smoothstep(0.1, 0.4, c.x); return vec2(pit, (pit - 0.5) * 0.7 + (c.z - 0.5) * 0.3); // coral: polyps
+    if (kind < 15.5) { vec3 c = nCells(p); float pit = smoothstep(0.1, 0.4, c.x); return vec2(pit, (pit - 0.5) * 0.7 + (c.z - 0.5) * 0.3); } // coral: polyps
+    vec3 q = abs(fract(p + vec3(0.37, 0.21, 0.43)) - 0.5);                                              // metal: panels, brushed
+    float seam = smoothstep(0.0, 0.03, 0.5 - max(q.x, max(q.y, q.z)));
+    float br = nNoise(p * vec3(3.0, 22.0, 3.0));
+    return vec2(seam * 0.7 + br * 0.15, (seam - 1.0) * 0.7 + (br - 0.5) * 0.35);
   }
   float natCaustic(vec2 p, float t) {
     vec2 q = mod(p * 0.5, 6.28318) - 250.0;

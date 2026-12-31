@@ -238,7 +238,8 @@ async function main() {
     }
 
     // the Natural look: every age builds, renders and switches back
-    for (let n = 1; n <= 6; n++) {
+    for (const { n } of stages) {
+      if (n < FROM) continue;
       await evaluate(`__evo.start(${n}); document.getElementById('dialog').hidden = true; __evo.setSkin('natural')`);
       await evaluate(`__evo.view.yaw = __evo.game.player.yaw; __evo.view.pitch = 0.42; __evo.view.zoom = 1.25`);
       await new Promise((res) => setTimeout(res, 1500));
@@ -249,8 +250,33 @@ async function main() {
     }
     check('the toon look comes back', await evaluate(`__evo.skin === 'toon' && !__evo.world.natural`));
 
+    // the city: upgrades show on the body, and a brownout takes the signs down
+    {
+      await evaluate(`__evo.start(7); document.getElementById('dialog').hidden = true; __evo.view.pitch = 0.25; __evo.view.zoom = 0.7; __evo.view.yaw = 2.6`);
+      const parts = () => evaluate(`(() => { __evo.world.update(1 / 60, 1); let n = 0; __evo.world.player.traverseVisible((o) => { if (o.isMesh) n++; }); return n; })()`);
+      const before = await parts();
+      await evaluate(`__evo.game.player.growth = 1`);
+      const after = await parts();
+      check('age 7: a full set of upgrades shows', after > before + 10, `${before} parts, then ${after}`);
+      check('age 7: the growth bar says UPGRADES', await evaluate(`new Promise((r) => setTimeout(() => r(document.getElementById('growthLabel').textContent === 'UPGRADES'), 300))`));
+      await shot('C7-upgraded');
+      const glow = () => evaluate(`(() => { __evo.world.update(1 / 60, 1); return __evo.world.neon(0).emissiveIntensity; })()`);
+      const lit = await glow();
+      await evaluate(`__evo.game.t = 24; __evo.step(150)`);
+      check('age 7: a brownout dims the signs', (await glow()) < lit * 0.5);
+      await shot('C7-brownout');
+    }
+    // the lattice: what is drawn agrees with what is solid
+    {
+      await evaluate(`__evo.start(8); document.getElementById('dialog').hidden = true`);
+      const agree = () => evaluate(`(() => { for (let i = 0; i < 90; i++) __evo.world.update(1 / 60, 1); return __evo.world.gates.length === 4 && __evo.world.gates.every((k) => k.G.visible === !k.o.pass(__evo.game)); })()`);
+      const first = await agree();
+      await evaluate(`__evo.step(60 * 7 + 30)`);
+      check('age 8: the gates are drawn as they stand', first && await agree());
+    }
+
     // things held in the hand: each one ends up at the hand, not floating in front
-    for (const [n, items] of [[6, ['stick', 'ember', 'ochre', 'spear']], [5, ['nut']]]) {
+    for (const [n, items] of [[6, ['stick', 'ember', 'ochre', 'spear']], [5, ['nut']], [7, ['lace']], [8, ['copy']]]) {
       await evaluate(`__evo.start(${n})`);
       for (const id of items) {
         const d = await evaluate(`(() => {
@@ -271,7 +297,8 @@ async function main() {
         await shot(`zc-carry-${n}-${id}`);
       }
     }
-    await evaluate(`__evo.start(6); __evo.game.evolve('spear'); __evo.step(1)`);
+    const last = stages.at(-1);
+    await evaluate(`__evo.start(${last.n}); __evo.game.evolve('${last.routes[0]}'); __evo.step(1)`);
     for (let w = 0; w < 40 && !(await evaluate(`__evo.mode === 'evolved'`)); w++) await new Promise((res) => setTimeout(res, 250));
     await evaluate(`document.getElementById('nextBtn').click()`);
     await waitFrames(3);
@@ -279,11 +306,11 @@ async function main() {
     await shot('zz-ending');
     await evaluate(`__evo.setMode('lineage')`);
     await waitFrames(2);
-    check('the lineage lists every age', await evaluate(`document.querySelectorAll('#lineageTree .tree-row').length === 6 && document.querySelectorAll('#lineageTree .node.path').length >= 1`));
+    check('the lineage lists every age', await evaluate(`document.querySelectorAll('#lineageTree .tree-row').length === ${stages.length} && document.querySelectorAll('#lineageTree .node.path').length >= 1`));
     await shot('zz-lineage');
     await evaluate(`__evo.setMode('title')`);
     await waitFrames(2);
-    check('title shows the six ages', await evaluate(`document.querySelectorAll('#stagePick .stage-card').length === 6`));
+    check('title shows every age', await evaluate(`document.querySelectorAll('#stagePick .stage-card').length === ${stages.length}`));
     const real = pageErrors.filter((e) => !/GPU stall|swiftshader|WebGL|GL_CLOSE_PATH|Automatic fallback|pointer ?lock/i.test(e));
     check('no page errors', real.length === 0, real.slice(0, 5).join(' | '));
     if (checks.some((c) => !c[1])) process.exitCode = 1;

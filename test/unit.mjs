@@ -7,7 +7,7 @@ import { Game } from '../src/game.js';
 import { Lineage, temperament, TOTAL_ROUTES } from '../src/lineage.js';
 import { Progress } from '../src/saves.js';
 import { STAGE_LIST, STAGES } from '../src/stages/index.js';
-import { CRITTERS, FORMS } from '../src/data.js';
+import { CRITTERS, FORMS, FORM_ORDER } from '../src/data.js';
 
 let failed = 0;
 const test = (name, fn) => {
@@ -43,6 +43,11 @@ test('geom: A* goes round a wall', () => {
 
 test('data: forms and critters are complete', () => {
   for (const s of STAGE_LIST) assert.ok(FORMS[s.form], s.form);
+  assert.deepEqual(STAGE_LIST.map((s) => s.form), FORM_ORDER);
+  // the lineage files routes by id alone, so no two ages may share one
+  const ids = STAGE_LIST.flatMap((s) => Object.keys(s.routes));
+  assert.equal(new Set(ids).size, ids.length, 'route ids are unique');
+  assert.ok(STAGE_LIST.at(-1).becomes, 'the last age says what you become');
   for (const [k, c] of Object.entries(CRITTERS)) {
     assert.ok(c.name && c.behaviour && c.r > 0, k);
     if (['hunter', 'rival', 'sleeper'].includes(c.behaviour)) assert.ok(c.dmg && c.sight && c.windup && c.cooldown, k);
@@ -199,13 +204,134 @@ test('the savanna: a burning branch comes off the tree from any side, and burns 
   assert.ok(g.thing('ember').gone, 'burnt out');
 });
 
+test('the city: in a brownout the drones see half as far', () => {
+  const S = STAGES[7];
+  const g = new Game({ stage: S });
+  const d = g.critter('d1');
+  Object.assign(g.player, { x: 0, z: 0 });
+  Object.assign(d, { x: 0, z: 7, yaw: yawTo(0, 7, 0, 0) });
+  g.vars.dark = 0;
+  assert.ok(g.canSee(d), 'lit: seen');
+  g.vars.dark = 1;
+  assert.ok(!g.canSee(d), 'dark: not seen');
+  // and the brownouts do come round, and pass
+  const seen = [];
+  const g2 = new Game({ stage: S });
+  for (let i = 0; i < 30 * 40; i++) { g2.update(1 / 30, {}); seen.push(...g2.events.map((e) => e.type)); g2.events.length = 0; }
+  assert.ok(seen.includes('brownout') && seen.includes('lightsOn'));
+});
+
+test('the city: the chair wants power and a lace, in either order', () => {
+  const sit = (g) => { const c = g.thing('chair'); Object.assign(g.player, { x: c.x, z: c.z + 1.8, yaw: 0 }); g.updateFocus(); assert.equal(g.focus?.thing, c); g.use(); };
+  const hold = (g) => { const l = g.thing('lace'); l.carried = true; g.player.carrying = l; };
+  const g = new Game({ stage: STAGES[7] });
+  sit(g); assert.equal(g.result, null, 'neither');
+  hold(g); sit(g); assert.equal(g.result, null, 'no power');
+  assert.ok(g.carrying('lace'), 'and you keep the lace');
+  g.setFlag('power'); sit(g);
+  assert.equal(g.result?.route, 'lace');
+  const g2 = new Game({ stage: STAGES[7] });
+  g2.setFlag('power'); sit(g2); assert.equal(g2.result, null, 'no lace');
+});
+
+test('the lattice: the gates take turns, one in each firewall is always open, and nothing else can use them', () => {
+  const g = new Game({ stage: STAGES[8] });
+  const gates = g.obstacles.filter((o) => o.kind === 'firewall');
+  assert.equal(gates.length, 4);
+  const states = new Set();
+  for (let t = 0; t < 20; t++) {
+    const now = gates.map((o) => !g.solidAt(o.x, o.z, 'ground', 0, true));
+    for (const z of new Set(gates.map((o) => o.z))) assert.equal(gates.filter((o, i) => o.z === z && now[i]).length, 1, `t=${t} z=${z}`);
+    for (const o of gates) assert.ok(g.solidAt(o.x, o.z, 'ground', 0, false), 'shut to Sentinels');
+    states.add(now.join());
+    run(g, 1);
+  }
+  assert.equal(states.size, 2, 'both ways round were seen');
+});
+
+test('the lattice: a gate that shuts on you puts you out one side, not inside the wall', () => {
+  const g = new Game({ stage: STAGES[8] });
+  const o = g.obstacles.find((k) => k.id === 'gateW0');
+  Object.assign(g.player, { x: o.x, z: o.z + 0.1 });
+  run(g, 8);
+  assert.ok(!g.solidAt(g.player.x, g.player.z, 'ground', g.pr * 0.9, true), `at ${g.player.x},${g.player.z}`);
+});
+
+test('the lattice: one of you cannot hold both locks, and a copy kept too long walks off', () => {
+  const at = (g, id) => { const c = g.thing(id); Object.assign(g.player, { x: c.x, z: c.z + 1.8, yaw: 0, hp: 100 }); g.updateFocus(); assert.equal(g.focus?.thing, c, id); g.use(); };
+  const g = new Game({ stage: STAGES[8] });
+  at(g, 'lockW'); at(g, 'lockE');
+  assert.equal(g.result, null);
+  at(g, 'mirror');
+  assert.ok(g.carrying('copy'));
+  for (const c of g.critters) c.frozen = true;
+  run(g, 75);
+  assert.ok(!g.carrying('copy') && g.thing('copy').gone, 'it left');
+  at(g, 'mirror'); at(g, 'lockW');
+  assert.ok(g.flags.copied && !g.player.carrying);
+  at(g, 'lockE');
+  assert.equal(g.result?.route, 'fork');
+});
+
+test('the chorus: the dust goes round, and hides you while you keep up with it', () => {
+  const g = new Game({ stage: STAGES[9] });
+  for (const c of g.critters) c.frozen = true;
+  const zn = g.zones.find((z) => z.orbit), from = { x: zn.x, z: zn.z };
+  Object.assign(g.player, from);
+  run(g, 8, (k) => { const d = dist(k.player.x, k.player.z, zn.x, zn.z) || 1; return { crouch: true, mx: (zn.x - k.player.x) / d, mz: (zn.z - k.player.z) / d }; });
+  assert.ok(dist(from.x, from.z, zn.x, zn.z) > 6, 'it moved');
+  assert.ok(g.player.hidden, 'riding it: hidden');
+  run(g, 8, { crouch: true });
+  assert.ok(!g.player.hidden, 'left behind: not hidden');
+  // each game has its own dust
+  assert.equal(new Game({ stage: STAGES[9] }).zones.find((z) => z.id === zn.id).x, from.x);
+});
+
+test('the chorus: walking through the heart is not joining; drifting in is', () => {
+  const g = new Game({ stage: STAGES[9] });
+  for (const c of g.critters) c.frozen = true;
+  Object.assign(g.player, { x: 0, z: 1 });
+  g.update(1 / 30, {});
+  assert.equal(g.result, null);
+  g.update(1 / 30, { crouch: true });
+  assert.equal(g.result?.route, 'dissolve');
+});
+
+test('the chorus: the chord goes deepest first, and a wrong note starts it again', () => {
+  const g = new Game({ stage: STAGES[9] });
+  const lit = () => ['deep', 'middle', 'high'].filter((id) => g.thing(id).lit).join();
+  const touch = (id) => g.thing(id).use(g, g.thing(id));
+  touch('middle'); assert.equal(lit(), '');
+  touch('deep'); touch('high'); assert.equal(lit(), '', 'skipping one loses the lot');
+  touch('deep'); touch('middle'); assert.equal(lit(), 'deep,middle');
+  assert.equal(g.result, null);
+  touch('high');
+  assert.equal(g.result?.route, 'chord');
+});
+
+test('an age can speak in its own voice', () => {
+  const g = new Game({ stage: STAGES[8] });
+  assert.equal(g.voice, 'KERNEL');
+  assert.equal(new Game({ stage: STAGES[1] }).voice, 'INSTINCT');
+});
+
+test('lineage: a line that stopped at the first fire can go on from there', () => {
+  const lin = new Lineage(memory());
+  const old = STAGE_LIST.slice(0, 6);
+  for (const S of old) lin.record(S, Object.keys(S.routes)[0], { t: 60, deaths: 0 });
+  assert.equal(lin.data.runs, 0, 'being human is no longer the end');
+  for (const S of STAGE_LIST.slice(6)) lin.record(S, Object.keys(S.routes)[0], { t: 60, deaths: 0 });
+  assert.equal(lin.data.path.length, STAGE_LIST.length);
+  assert.equal(lin.data.runs, 1);
+});
+
 test('lineage: records routes, keeps one path, and reads a temperament', () => {
   const lin = new Lineage(memory());
   for (const S of STAGE_LIST) {
     const route = Object.keys(S.routes)[0];
     lin.record(S, route, { t: 60, deaths: 1 });
   }
-  assert.equal(lin.data.path.length, 6);
+  assert.equal(lin.data.path.length, 9);
   assert.equal(lin.data.runs, 1);
   assert.equal(lin.temperament.title, 'The Hunter');
   // going back and choosing again rewrites the path from there
@@ -213,8 +339,8 @@ test('lineage: records routes, keeps one path, and reads a temperament', () => {
   assert.equal(lin.data.path.length, 3);
   assert.equal(lin.data.path[2].route, 'tide');
   const again = new Lineage(lin.storage);
-  assert.equal(again.found, 7);
-  assert.equal(TOTAL_ROUTES, 18);
+  assert.equal(again.found, 10);
+  assert.equal(TOTAL_ROUTES, 27);
   assert.equal(temperament([{ style: 'tooth' }, { style: 'shadow' }]).title, 'The Ambusher');
   assert.equal(temperament([{ style: 'tooth' }, { style: 'shadow' }, { style: 'spark' }]).title, 'The Balanced');
 });

@@ -2,7 +2,7 @@
   "name": "re-evolver",
   "version": "0.1.0",
   "private": true,
-  "description": "Re-Evolver: from the first cell to the first fire. Six ages of life, three ways through each. Toon-shaded three.js, no dependencies. Renderer derived from SoliStation.",
+  "description": "Re-Evolver: from the first cell to the first fire, and on to whatever comes after us. Nine ages of life, three ways through each. Toon-shaded three.js, no dependencies. Renderer derived from SoliStation.",
   "type": "module",
   "scripts": {
     "dev": "node serve.js",

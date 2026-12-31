@@ -9,7 +9,8 @@
 //   { kill: 'critterId' }                           fight it until it drops
 //   { take: 'itemId' }                              pick it up
 //   { use: 'thingId', until? }                      press E on it (until until(g))
-//   { hold: 'thingId' }                             hold E on it until it's done
+//   { hold: 'thingId', until? }                     hold E on it until it's done
+//   { ride: 'zoneId' | (g) => zoneId, until }       creep along inside a drifting patch of cover
 //   { talk: 'critterId' }   { embrace: 'type' }     E on a creature
 //   { waitClear: ['id', ...], d }                   keep still until they're d away and calm
 //   { until: (g) => bool }                          keep still until it's true
@@ -33,6 +34,7 @@ export class Bot {
     this.log = [];
     this.pressT = 0;
     this.stuckT = 0;
+    this.riding = null;
     this.wasDead = false;
   }
 
@@ -43,6 +45,7 @@ export class Bot {
     this.i++;
     this.t = 0;
     this.path = null;
+    this.riding = null;
   }
 
   // Where an id is: a thing, a critter or a point.
@@ -116,7 +119,7 @@ export class Bot {
     this.pressT -= dt;
     const inp = { mx: 0, mz: 0 };
     if (g.dead) { this.wasDead = true; return inp; }
-    if (this.wasDead) { this.wasDead = false; this.log.push(`died (${g.lastHit}); starting the script again`); this.i = 0; this.t = 0; this.path = null; }
+    if (this.wasDead) { this.wasDead = false; this.log.push(`died (${g.lastHit}); starting the script again`); this.i = 0; this.t = 0; this.path = null; this.riding = null; }
     if (g.result || this.done) return inp;
     if (g.choice) { g.choose(0); return inp; }
     const step = this.steps[this.i];
@@ -148,7 +151,14 @@ export class Bot {
     } else if (step.use) {
       if (step.until && step.until(g)) return this.next(), inp;
       if (this.useOn(inp, step.use, step) && !step.until) this.next();
+    } else if (step.ride) {
+      if (step.until(g)) return this.next(), inp;
+      this.riding ||= typeof step.ride === 'function' ? step.ride(g) : step.ride;
+      const zn = g.zones.find((z) => z.id === this.riding);
+      this.travel(inp, zn.x, zn.z, { stop: 0.6, sneak: true });
+      if (dist(p.x, p.z, zn.x, zn.z) < zn.r) { inp.crouch = true; inp.sprint = false; }
     } else if (step.hold) {
+      if (step.until && step.until(g)) return this.next(), inp;
       const th = g.thing(step.hold);
       const at = this.locate(step.hold);
       if (g.focus?.thing === th) { inp.useHeld = true; this.face(inp, at.x, at.z); }

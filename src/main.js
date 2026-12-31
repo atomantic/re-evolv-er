@@ -9,7 +9,7 @@ import { Models } from './models.js';
 import { World, PALETTES } from './world.js';
 import { Game } from './game.js';
 import { Bot } from './bot.js';
-import { Lineage, temperament } from './lineage.js';
+import { Lineage, temperament, TOTAL_ROUTES } from './lineage.js';
 import { Progress } from './saves.js';
 import { Audio } from './audio.js';
 import { FORMS, STYLES } from './data.js';
@@ -20,6 +20,10 @@ const params = new URLSearchParams(location.search);
 const DEBUG = params.has('debug');
 const AUTOPLAY = params.get('autoplay');
 const $ = (id) => document.getElementById(id);
+const a = (noun) => `${/^[aeiou]/i.test(noun) ? 'an' : 'a'} ${noun.toLowerCase()}`;
+// What an age may call things in its own words (stage.words), and what they are otherwise.
+const WORDS = { growth: 'GROWTH', grown: 'FULLY GROWN', death: 'EATEN BY', again: 'Your line goes on: a brother or sister takes your place' };
+const word = (k) => stage.words?.[k] ?? WORDS[k];
 const fmt = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
 // ------------------------------------------------------------------ renderer
@@ -239,7 +243,7 @@ function updateCamera(dt) {
   const f = game.form.cam, p = world.player.position;
   const grow = game.pr / game.form.r;
   const d = f.dist * view.zoom * (0.85 + grow * 0.2);
-  camTarget.set(p.x, p.y + 0.6 * grow + (stage.form === 'human' || stage.form === 'ape' ? 1.0 : 0.3), p.z);
+  camTarget.set(p.x, p.y + 0.6 * grow + (f.eye ?? 0.3), p.z);
   const cp = Math.cos(view.pitch), sp = Math.sin(view.pitch);
   const want = new THREE.Vector3(
     camTarget.x + Math.sin(view.yaw) * cp * d,
@@ -356,6 +360,7 @@ function renderHud(dt) {
   $('stageName').textContent = stage.name;
   $('stageEra').textContent = `${stage.era} · ${stage.place}`;
   $('formName').textContent = `YOU ARE: ${game.form.name.toUpperCase()}${game.flags.jaws ? ' (WITH JAWS)' : ''}${game.flags.guest ? ' (WITH A GUEST)' : ''}${game.flags.bladder ? ' (BUOYANT)' : ''}`;
+  $('growthLabel').textContent = word('growth');
   $('hpBar').style.width = `${Math.max(0, (p.hp / p.maxHp) * 100)}%`;
   $('growthBar').style.width = `${p.growth * 100}%`;
   $('growthBar').parentElement.classList.toggle('full', p.growth >= 1);
@@ -471,8 +476,8 @@ function handleEvents() {
       case 'lost': toast('It has lost you'); break;
       case 'birdSpot': banner('SEEN FROM ABOVE'); break;
       case 'birdHit': banner('STRUCK FROM ABOVE', false, 2); break;
-      case 'grown': banner('FULLY GROWN', true, 3); break;
-      case 'death': banner(`EATEN BY ${String(e.by || 'something').toUpperCase()}`, false, 3); toast('Your line goes on: a brother or sister takes your place'); break;
+      case 'grown': banner(word('grown'), true, 3); break;
+      case 'death': banner(`${word('death')} ${String(e.by || 'something').toUpperCase()}`, false, 3); toast(word('again')); break;
       case 'kill': if (e.boss) banner(`${game.critter(e.id).def.name.toUpperCase()} IS BEATEN`, true, 3); break;
       case 'found': toast('You sense something here'); break;
       case 'evolve': beginEvolution(); break;
@@ -505,12 +510,12 @@ function showEvolved() {
   const r = game.result, route = stage.routes[r.route];
   const nextStage = STAGES[stageN + 1];
   $('eKicker').innerHTML = `<span class="s-${route.style}">${STYLES[route.style].glyph} ${STYLES[route.style].name.toUpperCase()}</span> · AGE ${stageN} · ${stage.name.toUpperCase()}`;
-  $('eMorph').innerHTML = nextStage ? `${game.form.name}<span class="arrow">→</span>${FORMS[nextStage.form].name}` : `${game.form.name}<span class="arrow">→</span>Human`;
+  $('eMorph').innerHTML = nextStage ? `${game.form.name}<span class="arrow">→</span>${FORMS[nextStage.form].name}` : `${game.form.name}<span class="arrow">→</span>${stage.becomes}`;
   $('eTitle').textContent = route.name;
   $('eBlurb').textContent = route.blurb;
-  $('eStats').innerHTML = `<span>TIME <b>${fmt(r.t)}</b></span><span>LIVES LOST <b>${r.deaths}</b></span><span>EATEN <b>${r.eaten}</b></span><span>SEEN <b>${r.spotted}×</b></span><span>WAYS FOUND <b>${lineage.found}/18</b></span>`;
+  $('eStats').innerHTML = `<span>TIME <b>${fmt(r.t)}</b></span><span>LIVES LOST <b>${r.deaths}</b></span><span>EATEN <b>${r.eaten}</b></span><span>SEEN <b>${r.spotted}×</b></span><span>WAYS FOUND <b>${lineage.found}/${TOTAL_ROUTES}</b></span>`;
   $('eNext').textContent = nextStage ? `Next: ${nextStage.name}, ${nextStage.era}.` : 'This is as far as the story goes. For now.';
-  $('nextBtn').textContent = nextStage ? `Become a ${FORMS[nextStage.form].name.toLowerCase()}` : 'See your line';
+  $('nextBtn').textContent = nextStage ? `Become ${a(FORMS[nextStage.form].name)}` : 'See your line';
   setMode('evolved');
   post.uniforms.uFade.value = 0.35;
   progress.set(nextStage ? stageN + 1 : stageN);
@@ -536,7 +541,7 @@ function renderTitle() {
   $('continueBtn').hidden = !pr || !STAGES[pr.stage];
   if (pr && STAGES[pr.stage]) $('continueBtn').textContent = `Continue: age ${pr.stage}, ${STAGES[pr.stage].name}`;
   const t = lineage.temperament;
-  $('titleRank').innerHTML = lineage.found ? `Ways found: <b>${lineage.found}/18</b> · lines completed: <b>${lineage.data.runs}</b>${lineage.data.path.length ? ` · your line so far: <b>${t.title}</b>` : ''}` : '';
+  $('titleRank').innerHTML = lineage.found ? `Ways found: <b>${lineage.found}/${TOTAL_ROUTES}</b> · lines completed: <b>${lineage.data.runs}</b>${lineage.data.path.length ? ` · your line so far: <b>${t.title}</b>` : ''}` : '';
 }
 
 function treeHtml(showHints = false) {
@@ -557,7 +562,7 @@ function renderLineage() {
   const t = lineage.temperament, d = lineage.data;
   $('lineageRank').innerHTML = d.path.length ? `Your line so far: <b>${t.title}</b>. ${t.line} <span class="muted">(${STYLES.tooth.glyph} ${t.counts.tooth} · ${STYLES.shadow.glyph} ${t.counts.shadow} · ${STYLES.spark.glyph} ${t.counts.spark})</span>` : 'Nothing has happened to your line yet. The path you take through each age will be marked in gold.';
   $('lineageTree').innerHTML = treeHtml(true);
-  $('lineageNote').textContent = `Ways found ${lineage.found}/18 · lines completed ${d.runs} · lives lost ${d.deaths}. The gold path is your current line; going back to an earlier age and choosing again rewrites it from there.`;
+  $('lineageNote').textContent = `Ways found ${lineage.found}/${TOTAL_ROUTES} · lines completed ${d.runs} · lives lost ${d.deaths}. The gold path is your current line; going back to an earlier age and choosing again rewrites it from there.`;
 }
 
 function showEnding() {

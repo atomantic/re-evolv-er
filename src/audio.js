@@ -58,6 +58,9 @@ export class Audio {
       night: { noise: [5200, 'bandpass', 0.025], chord: [65.4, 98, 123.5], type: 'triangle', g: 0.05 },
       canopy: { noise: [2200, 'bandpass', 0.03], chord: [146.8, 220, 293.7], type: 'sine', g: 0.025 },
       savanna: { noise: [400, 'lowpass', 0.09], chord: [87.3, 130.8, 174.6], type: 'triangle', g: 0.035, swell: 0.08 },
+      city: { noise: [1800, 'lowpass', 0.07], chord: [55, 82.4, 110, 130.8], type: 'sawtooth', g: 0.022 },
+      lattice: { noise: [6000, 'bandpass', 0.01], chord: [110, 164.8, 246.9, 370], type: 'square', g: 0.014 },
+      chorus: { noise: [300, 'lowpass', 0.03], chord: [130.8, 164.8, 196, 246.9, 293.7], type: 'sine', g: 0.045, swell: 0.02 },
     };
     const b = BEDS[id] || BEDS.pool;
     const gain = ctx.createGain(); gain.gain.value = 0; gain.gain.setTargetAtTime(1, ctx.currentTime, 1.2);
@@ -98,6 +101,9 @@ export class Audio {
     else if (id === 'canopy') { const f = 1400 + Math.random() * 900; this.tone(f, 0.12, { gain: 0.03, slide: 1.3 }); this.tone(f * 1.2, 0.1, { gain: 0.025, at: 0.14, slide: 0.8 }); }
     else if (id === 'shore' && Math.random() < 0.4) this.noise(1.6, { freq: 600, type: 'lowpass', gain: 0.07, attack: 0.6, wet: 0.3 });
     else if (id === 'savanna' && game?.vars.dusk > 0.4 && Math.random() < 0.3) this.tone(3000, 0.05, { type: 'square', gain: 0.006 });
+    else if (id === 'city') { if (Math.random() < 0.5) this.noise(0.5, { freq: 3200, q: 0.8, gain: 0.03, attack: 0.1 }); else this.tone(80, 0.6, { type: 'sawtooth', gain: 0.02, slide: 1.3, wet: 0.8 }); }
+    else if (id === 'lattice') { const f = [440, 554, 659, 880][Math.floor(Math.random() * 4)]; for (let i = 0; i < 3; i++) this.tone(f * (1 + i * 0.5), 0.05, { type: 'square', gain: 0.008, at: i * 0.06, wet: 0.7 }); }
+    else if (id === 'chorus') this.tone([262, 330, 392, 494, 587][Math.floor(Math.random() * 5)], 2.4, { gain: 0.025, attack: 0.8, wet: 1 });
   }
 
   noise(dur, { freq = 800, q = 1, type = 'bandpass', gain = 0.3, attack = 0.005, wet = 0.3, at = 0 } = {}) {
@@ -125,6 +131,13 @@ export class Audio {
     o.start(t); o.stop(t + dur + 0.05);
   }
 
+  // the three spires of the Chorus: deep, middle, high
+  spire(n, at = 0, gain = 0.12) {
+    const f = [130.8, 196, 329.6][n];
+    this.tone(f, 2.6, { gain, attack: 0.03, wet: 1, at });
+    this.tone(f * 2, 1.8, { gain: gain * 0.4, attack: 0.03, wet: 1, at });
+  }
+
   voice(type) {
     switch (type) {
       case 'gulper': case 'greatgulper': return this.tone(type === 'gulper' ? 180 : 90, 0.7, { type: 'sine', gain: 0.12, slide: 0.5, wet: 0.7 });
@@ -137,6 +150,12 @@ export class Audio {
       case 'cat': case 'lion': this.noise(1.2, { freq: 260, q: 0.8, gain: 0.4, attack: 0.1, wet: 0.7 }); return this.tone(type === 'lion' ? 90 : 140, 1.0, { type: 'sawtooth', gain: 0.07, slide: 0.7 });
       case 'bigbrow': return [0, 1, 2, 3].forEach((i) => this.noise(0.08, { freq: 220, q: 1, gain: 0.3, at: i * 0.11, type: 'lowpass' }));
       case 'hyena': return [0, 1, 2].forEach((i) => this.tone(600 + i * 150, 0.18, { type: 'triangle', gain: 0.05, at: i * 0.16, slide: 1.4 }));
+      case 'drone': return [0, 1].forEach((i) => this.tone(1100, 0.12, { type: 'square', gain: 0.04, at: i * 0.16, slide: 1.3 }));
+      case 'warden': this.noise(0.9, { freq: 140, q: 0.7, gain: 0.5, attack: 0.05, wet: 0.7 }); return this.tone(65, 1.1, { type: 'square', gain: 0.08, slide: 1.5 });
+      case 'sentinel': return [0, 1, 2].forEach((i) => this.tone(1760 - i * 400, 0.09, { type: 'square', gain: 0.035, at: i * 0.09, wet: 0.6 }));
+      case 'daemon': return [92, 98, 139].forEach((f) => this.tone(f, 1.4, { type: 'square', gain: 0.05, attack: 0.1, slide: 0.7, wet: 0.9 }));
+      // the Hush make no sound: what you hear is the song being sucked out of the air
+      case 'hush': case 'silence': return this.noise(1.1, { freq: type === 'hush' ? 900 : 400, q: 0.6, gain: 0.3, attack: 0.9, wet: 0.9 });
       default: return this.tone(300, 0.3, { type: 'sawtooth', gain: 0.05 });
     }
   }
@@ -146,6 +165,7 @@ export class Audio {
     const water = game?.stage.medium === 'water';
     switch (e.type) {
       case 'step':
+        if (game?.form.glide) return this.tone(e.sprint ? 520 : 390, 0.18, { gain: e.crouch ? 0.006 : e.sprint ? 0.025 : 0.014, attack: 0.05, wet: 0.7 });
         if (water) return this.noise(0.35, { freq: 400, type: 'lowpass', gain: e.sprint ? 0.08 : 0.04, attack: 0.1, wet: 0.5 });
         return this.noise(0.1, { freq: e.water ? 700 : e.crouch ? 600 : 1100, q: 1.2, gain: e.crouch ? 0.03 : e.sprint ? 0.12 : 0.07, wet: 0.15 });
       case 'bite': return this.noise(0.12, { freq: water ? 900 : 1600, q: 1, gain: 0.08, attack: 0.02, wet: 0.1 });
@@ -169,6 +189,13 @@ export class Audio {
       case 'tideIn': return this.noise(3, { freq: 500, type: 'lowpass', gain: 0.2, attack: 1.2, wet: 0.5 });
       case 'climb': return this.noise(0.3, { freq: 2000, q: 1, gain: 0.08 });
       case 'crack': case 'craft': return [0, 1, 2].forEach((i) => this.noise(0.05, { freq: 3000, q: 3, gain: 0.3, at: i * 0.12 }));
+      case 'splice': return [0, 1, 2, 3].forEach((i) => this.noise(0.09, { freq: 4200, q: 2, gain: 0.22, at: i * 0.09 }));
+      case 'brownout': return this.tone(120, 1.6, { type: 'sawtooth', gain: 0.07, slide: 0.35, wet: 0.7 });
+      case 'lightsOn': return this.tone(60, 0.9, { type: 'sawtooth', gain: 0.05, slide: 2, wet: 0.5 });
+      case 'gate': return this.tone(e.gate === 'a' ? 330 : 247, 0.3, { type: 'triangle', gain: 0.03, slide: 0.8, wet: 0.7 });
+      case 'copyLeft': return [880, 660].forEach((f, i) => this.tone(f, 0.5, { gain: 0.05, at: i * 0.15, wet: 0.9 }));
+      case 'note': return this.spire(e.note);
+      case 'chord': return [0, 1, 2].forEach((n) => this.spire(n, 0.5 + n * 0.7, 0.05));
       case 'fire': case 'emberOut': return this.noise(1.2, { freq: 1500, q: 0.6, gain: 0.15, attack: 0.3 });
       default: return null;
     }
