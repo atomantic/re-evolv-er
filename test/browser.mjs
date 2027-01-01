@@ -219,7 +219,7 @@ async function main() {
       check(`age ${S.n}: ${route} evolves in the browser`, r.route === route, JSON.stringify(r));
       await evaluate(`__evo.step(1)`);
       // the evolution plays out in frame time; software rendering can be slow
-      for (let w = 0; w < 40 && !(await evaluate(`__evo.mode === 'evolved'`)); w++) await new Promise((res) => setTimeout(res, 250));
+      for (let w = 0; w < 120 && !(await evaluate(`__evo.mode === 'evolved'`)); w++) await waitFrames(1);
       check(`age ${S.n}: the evolved screen shows`, await evaluate(`__evo.mode === 'evolved' && !document.getElementById('evolved').hidden`));
       await shot(`A${S.n}-04-evolved`);
     }
@@ -230,6 +230,7 @@ async function main() {
       check('age 2: near the surface, the Skimmer comes', ['circling', 'diving', 'rising'].includes(st), st);
       await evaluate(`Object.assign(__evo.game.bird, { state: 'circling', t: 0 }); __evo.view.pitch = 0.05; __evo.view.zoom = 1.6`);
       await new Promise((res) => setTimeout(res, 900));
+      await waitFrames(2);
       check('age 2: the Skimmer is drawn', await evaluate(`__evo.world.birdView.visible`));
       await shot('B2-skimmer-circling');
       await evaluate(`Object.assign(__evo.game.bird, { state: 'diving', t: 0.75, sx: __evo.game.bird.x, sz: __evo.game.bird.z, tx: __evo.game.player.x + 1.5, tz: __evo.game.player.z - 1 })`);
@@ -258,7 +259,8 @@ async function main() {
       await evaluate(`__evo.game.player.growth = 1`);
       const after = await parts();
       check('age 7: a full set of upgrades shows', after > before + 10, `${before} parts, then ${after}`);
-      check('age 7: the growth bar says UPGRADES', await evaluate(`new Promise((r) => setTimeout(() => r(document.getElementById('growthLabel').textContent === 'UPGRADES'), 300))`));
+      await waitFrames(2);
+      check('age 7: the growth bar says UPGRADES', await evaluate(`document.getElementById('growthLabel').textContent === 'UPGRADES'`));
       await shot('C7-upgraded');
       const glow = () => evaluate(`(() => { __evo.world.update(1 / 60, 1); return __evo.world.neon(0).emissiveIntensity; })()`);
       const lit = await glow();
@@ -345,7 +347,7 @@ async function main() {
 
     const last = stages.at(-1);
     await evaluate(`__evo.start(${last.n}); __evo.game.evolve('${last.routes[0]}'); __evo.step(1)`);
-    for (let w = 0; w < 40 && !(await evaluate(`__evo.mode === 'evolved'`)); w++) await new Promise((res) => setTimeout(res, 250));
+    for (let w = 0; w < 120 && !(await evaluate(`__evo.mode === 'evolved'`)); w++) await waitFrames(1);
     await evaluate(`document.getElementById('nextBtn').click()`);
     await waitFrames(3);
     check('the last age leads to the ending', await evaluate(`__evo.mode === 'ending' && document.getElementById('endTitle').textContent.length > 0`));
