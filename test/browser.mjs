@@ -165,6 +165,8 @@ async function main() {
       return r.result.value;
     };
     const waitFrames = (n = 3) => evaluate(`new Promise((r) => { let k = ${n}; const f = () => (--k <= 0 ? r(true) : requestAnimationFrame(f)); requestAnimationFrame(f); })`);
+    // an evolution takes a few seconds of game time, however fast the frames come
+    const waitEvolved = () => evaluate(`new Promise((r) => { const end = performance.now() + 60000; const f = () => (__evo.mode === 'evolved' || performance.now() > end ? r(true) : requestAnimationFrame(f)); f(); })`);
     const shot = async (name) => {
       if (!SCREENSHOT_DIR) return;
       await waitFrames(4);
@@ -219,7 +221,7 @@ async function main() {
       check(`age ${S.n}: ${route} evolves in the browser`, r.route === route, JSON.stringify(r));
       await evaluate(`__evo.step(1)`);
       // the evolution plays out in frame time; software rendering can be slow
-      for (let w = 0; w < 120 && !(await evaluate(`__evo.mode === 'evolved'`)); w++) await waitFrames(1);
+      await waitEvolved();
       check(`age ${S.n}: the evolved screen shows`, await evaluate(`__evo.mode === 'evolved' && !document.getElementById('evolved').hidden`));
       await shot(`A${S.n}-04-evolved`);
     }
@@ -314,7 +316,7 @@ async function main() {
       const shown = await hideAndHurt();
       await evaluate(`__evo.setMode('pause')`);
       const paused = await fx();
-      check('pausing clears the hide and hurt vignettes', !shown.split(',').includes('0') && paused === '0,0', `${shown}, then ${paused}`);
+      check('pausing clears the hide and hurt vignettes', shown.split(',').every((v) => Number(v) > 0) && paused === '0,0', `${shown}, then ${paused}`);
 
       await evaluate(`__evo.setMode('play')`);
       await waitFrames(3);
@@ -343,11 +345,18 @@ async function main() {
         await waitFrames(20);
         check(`${name} stops a touch walk`, walking && !(await evaluate(`__evo.game.player.moving`)));
       }
+
+      await evaluate(`__evo.start(1); __evo.setMode('pause')`);
+      await touch('touchstart');
+      await evaluate(`__evo.setMode('play')`);
+      await waitFrames(20);
+      check('a touch begun outside play does not walk', !(await evaluate(`__evo.game.player.moving`)));
+      await touch('touchend');
     }
 
     const last = stages.at(-1);
     await evaluate(`__evo.start(${last.n}); __evo.game.evolve('${last.routes[0]}'); __evo.step(1)`);
-    for (let w = 0; w < 120 && !(await evaluate(`__evo.mode === 'evolved'`)); w++) await waitFrames(1);
+    await waitEvolved();
     await evaluate(`document.getElementById('nextBtn').click()`);
     await waitFrames(3);
     check('the last age leads to the ending', await evaluate(`__evo.mode === 'ending' && document.getElementById('endTitle').textContent.length > 0`));

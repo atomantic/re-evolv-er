@@ -225,7 +225,7 @@ addEventListener('mousemove', (e) => {
 addEventListener('wheel', (e) => { if (mode === 'play') view.zoom = Math.max(0.55, Math.min(1.8, view.zoom * (e.deltaY > 0 ? 1.08 : 0.93))); }, { passive: true });
 // touch: drag the right of the screen to look, hold the left half to move forward, tap to bite
 let touch = null;
-canvas.addEventListener('touchstart', (e) => { audio.start(); const t = e.changedTouches[0]; touch = { x: t.clientX, y: t.clientY, walk: t.clientX < innerWidth / 2, moved: 0 }; }, { passive: true });
+canvas.addEventListener('touchstart', (e) => { audio.start(); if (mode !== 'play') return; const t = e.changedTouches[0]; touch = { x: t.clientX, y: t.clientY, walk: t.clientX < innerWidth / 2, moved: 0 }; }, { passive: true });
 canvas.addEventListener('touchmove', (e) => {
   if (mode !== 'play') return;
   const t = e.changedTouches[0]; if (!touch) return;
