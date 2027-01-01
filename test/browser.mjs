@@ -165,8 +165,9 @@ async function main() {
       return r.result.value;
     };
     const waitFrames = (n = 3) => evaluate(`new Promise((r) => { let k = ${n}; const f = () => (--k <= 0 ? r(true) : requestAnimationFrame(f)); requestAnimationFrame(f); })`);
-    // an evolution takes a few seconds of game time, however fast the frames come
-    const waitEvolved = () => evaluate(`new Promise((r) => { const end = performance.now() + 60000; const f = () => (__evo.mode === 'evolved' || performance.now() > end ? r(true) : requestAnimationFrame(f)); f(); })`);
+    // an evolution takes a few seconds of game time, however fast the frames come;
+    // false if it never got there, even with the frame loop stopped
+    const waitEvolved = () => evaluate(`new Promise((r) => { const done = () => { clearInterval(poll); clearTimeout(giveUp); r(__evo.mode === 'evolved'); }; const poll = setInterval(() => { if (__evo.mode === 'evolved') done(); }, 100); const giveUp = setTimeout(done, 60000); })`);
     const shot = async (name) => {
       if (!SCREENSHOT_DIR) return;
       await waitFrames(4);
@@ -221,8 +222,7 @@ async function main() {
       check(`age ${S.n}: ${route} evolves in the browser`, r.route === route, JSON.stringify(r));
       await evaluate(`__evo.step(1)`);
       // the evolution plays out in frame time; software rendering can be slow
-      await waitEvolved();
-      check(`age ${S.n}: the evolved screen shows`, await evaluate(`__evo.mode === 'evolved' && !document.getElementById('evolved').hidden`));
+      check(`age ${S.n}: the evolved screen shows`, await waitEvolved() && await evaluate(`!document.getElementById('evolved').hidden`));
       await shot(`A${S.n}-04-evolved`);
     }
     // the reef: swim up and the Skimmer comes for you
@@ -356,10 +356,10 @@ async function main() {
 
     const last = stages.at(-1);
     await evaluate(`__evo.start(${last.n}); __evo.game.evolve('${last.routes[0]}'); __evo.step(1)`);
-    await waitEvolved();
+    const evolvedLast = await waitEvolved();
     await evaluate(`document.getElementById('nextBtn').click()`);
     await waitFrames(3);
-    check('the last age leads to the ending', await evaluate(`__evo.mode === 'ending' && document.getElementById('endTitle').textContent.length > 0`));
+    check('the last age leads to the ending', evolvedLast && await evaluate(`__evo.mode === 'ending' && document.getElementById('endTitle').textContent.length > 0`));
     await shot('zz-ending');
     await evaluate(`__evo.setMode('lineage')`);
     await waitFrames(2);
