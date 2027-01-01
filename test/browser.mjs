@@ -297,6 +297,52 @@ async function main() {
         await shot(`zc-carry-${n}-${id}`);
       }
     }
+    // nothing from one screen or life follows you into the next
+    {
+      const press = (code) => evaluate(`for (const type of ['keydown', 'keyup']) dispatchEvent(new KeyboardEvent(type, { code: '${code}' }))`);
+      const fx = () => evaluate(`['hideFx', 'hurtFx'].map((id) => document.getElementById(id).style.opacity).join()`);
+      // hidden in the kelp and badly hurt, so both vignettes are up
+      const hideAndHurt = async () => {
+        await evaluate(`(() => { __evo.start(2); const g = __evo.game, z = g.zones.find((k) => k.kind === 'cover' && k.x !== undefined); Object.assign(g.player, { x: z.x, z: z.z, hp: g.player.maxHp * 0.2 }); g.critters.forEach((c) => { c.frozen = true; }); })()`);
+        await press('KeyC');
+        await waitFrames(6);
+        return await fx();
+      };
+
+      const shown = await hideAndHurt();
+      await evaluate(`__evo.setMode('pause')`);
+      const paused = await fx();
+      check('pausing clears the hide and hurt vignettes', !shown.split(',').includes('0') && paused === '0,0', `${shown}, then ${paused}`);
+
+      await evaluate(`__evo.setMode('play')`);
+      await waitFrames(3);
+      // an evolution can start from a choice, so that box has to go as well
+      await evaluate(`document.getElementById('choice').hidden = false; __evo.game.evolve(Object.keys(__evo.stage.routes)[0])`);
+      await waitFrames(3);
+      const evolving = await fx();
+      check('evolving clears them too', evolving === '0,0' && await evaluate(`__evo.mode === 'evolving' && document.getElementById('choice').hidden`), evolving);
+
+      await evaluate(`__evo.start(1)`);
+      await press('KeyC');
+      await evaluate(`__evo.game.events.push({ type: 'grown' })`);
+      await waitFrames(4);
+      const before = await evaluate(`__evo.game.player.crouch && !document.getElementById('banner').hidden`);
+      await evaluate(`__evo.start(1)`);
+      await waitFrames(4);
+      check('a fresh age starts standing, with no banner', before && await evaluate(`!__evo.game.player.crouch && document.getElementById('banner').hidden`));
+
+      const touch = (type) => evaluate(`(() => { const c = document.getElementById('scene'); const t = new Touch({ identifier: 1, target: c, clientX: 20, clientY: 200 }); c.dispatchEvent(new TouchEvent('${type}', { changedTouches: [t] })); })()`);
+      for (const [name, stop] of [['touchcancel', () => touch('touchcancel')], ['blur', () => evaluate(`dispatchEvent(new Event('blur'))`)]]) {
+        await evaluate(`__evo.start(1)`);
+        await touch('touchstart');
+        await waitFrames(20);
+        const walking = await evaluate(`__evo.game.player.moving`);
+        await stop();
+        await waitFrames(20);
+        check(`${name} stops a touch walk`, walking && !(await evaluate(`__evo.game.player.moving`)));
+      }
+    }
+
     const last = stages.at(-1);
     await evaluate(`__evo.start(${last.n}); __evo.game.evolve('${last.routes[0]}'); __evo.step(1)`);
     for (let w = 0; w < 40 && !(await evaluate(`__evo.mode === 'evolved'`)); w++) await new Promise((res) => setTimeout(res, 250));
@@ -308,8 +354,9 @@ async function main() {
     await waitFrames(2);
     check('the lineage lists every age', await evaluate(`document.querySelectorAll('#lineageTree .tree-row').length === ${stages.length} && document.querySelectorAll('#lineageTree .node.path').length >= 1`));
     await shot('zz-lineage');
-    await evaluate(`__evo.setMode('title')`);
+    await evaluate(`__evo.setMode('ending'); __evo.post.uniforms.uFade.value = 0.6; document.getElementById('endTitleBtn').click()`);
     await waitFrames(2);
+    check('back from the ending, the title is not faded', await evaluate(`__evo.mode === 'title' && __evo.post.uniforms.uFade.value === 0`));
     check('title shows every age', await evaluate(`document.querySelectorAll('#stagePick .stage-card').length === ${stages.length}`));
     const real = pageErrors.filter((e) => !/GPU stall|swiftshader|WebGL|GL_CLOSE_PATH|Automatic fallback|pointer ?lock/i.test(e));
     check('no page errors', real.length === 0, real.slice(0, 5).join(' | '));
